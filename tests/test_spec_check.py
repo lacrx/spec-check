@@ -195,6 +195,23 @@ class TestMessage:
         assert sc.parse_message(body).slots["Spec"] == "examples/SPEC-TEMPLATE.md"
         assert fails(body, tier=2, root=ROOT) == []
 
+    def test_repeated_spec_trailer_is_one_spec(self):
+        """factory#4: `ship pr` built a four-commit body, each commit naming the same spec,
+        and the gate said the three paths joined by newlines did not exist."""
+        commit = (
+            "## part {n}\n\n"
+            "Why: the record of a change did not carry the fact that would catch it.\n"
+            "Rule: named slots a checker counts, and a tier read from the review list.\n"
+            "Verified: 1117 passed, 2 skipped in the image; ruff clean.\n"
+            "Spec: {spec}\n\n"
+        )
+        same = "feat: several commits\n\n" + "".join(
+            commit.format(n=n, spec="examples/SPEC-TEMPLATE.md") for n in range(3))
+        assert sc.parse_message(same).slots["Spec"] == "examples/SPEC-TEMPLATE.md"
+        assert fails(same, tier=2, root=ROOT) == []
+        mixed = same + commit.format(n=4, spec="in-message")
+        assert any("several different `Spec:`" in f for f in fails(mixed, tier=1, root=ROOT))
+
     def test_a_table_under_rule_belongs_to_it(self):
         body = (
             "feat(review): tier a change by what it touches\n"

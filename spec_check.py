@@ -466,7 +466,13 @@ def parse_message(text: str) -> Message:
             hit = slot_re.match(raw)
             if hit:
                 current = hit.group(1)
-                slots.setdefault(current, []).append(hit.group(2).strip())
+                value = hit.group(2).strip()
+                # A pull request body built from several commits repeats each commit's
+                # `Spec:`; the same path twice is one spec, not a path with newlines in it.
+                if current in SINGLE_LINE_SLOTS and value in slots.get(current, []):
+                    current = None
+                    continue
+                slots.setdefault(current, []).append(value)
                 # **`Spec:` is a trailer and ends with its own line.** It was a multi-line
                 # slot like the rest until the first real pull request body, where it was
                 # followed by a blank line and
@@ -565,6 +571,13 @@ def check_message(
         fails.append(
             "no `Spec:` trailer. One of: `Spec: <path to spec file>`, `Spec: in-message`, "
             "`Spec: none (<reason>)`"
+        )
+        spec = None
+    elif "\n" in spec_raw:
+        fails.append(
+            "several different `Spec:` trailers ("
+            + ", ".join(f"`{s}`" for s in spec_raw.splitlines())
+            + "). A pull request names one spec; pass a body with one `Spec:` line"
         )
         spec = None
     else:
